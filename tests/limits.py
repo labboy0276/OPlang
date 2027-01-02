@@ -147,8 +147,13 @@ def jobs():
     s.sql("insert into op_job (name, input) values ('old', '{}'), ('old', '{}'), ('note', '{\"title\": \"x\"}'); update op_job set name = 'nightly every day at 04:00:00 in Europe/Paris', due = '2090-01-01' where schedule = 'nightly'; insert into op_job (name, input, schedule) values ('gone every 5 minutes', '{}', 'gone')")
     # And what nobody ran again after it did not work, of the program itself and of a person, from 31 days ago and from 29.
     s.sql("insert into op_job (name, input, starter, since, due, tries) select 'gave up', '{}', who, now() - days * interval '1 day', 'infinity', 10 from (values (null), ('x')) w(who), (values (31), (29)) d(days)")
+    # And what was started, or tried, while the clock of the database was 400 days ahead. The last three have a time that can be right.
+    s.sql("""insert into op_job (name, input, since, due, tries) select 'note', json_build_object('name', name), now() + since * interval '1 day', now() + due * interval '1 day', tries
+        from (values ('ahead now', 400, 400, 0), ('ahead tried', 400, 400.5, 3), ('ahead taken', 0, 400, 1), ('right later', 0, 400, 0), ('right ahead', 400, 401, 0), ('right tried', 0, 0.5, 9)) v(name, since, due, tries)""")
     two = [Server(FEATURES, **more), Server(FEATURES, **more)]; said = lambda: "".join(t.said() for t in two)
-    check("the next server does them, each once", until(lambda: ran("held %") == 6 and rows("count(*)", "name not in ('old', 'gave up')") == "1"), (ran("held %"), rows(), said()[-900:]))
+    check("the next server does them, each once", until(lambda: ran("held %") == 6 and rows("count(*)", "name not in ('old', 'gave up') and coalesce(input->>'name', '') not like 'right %'") == "1"), (ran("held %"), rows(), said()[-900:]))
+    check("what waits for a clock that was wrong runs at once, and what has its time keeps it", until(lambda: ran("ahead %") == 3) and ran("right %") == 0 and rows("string_agg(input->>'name' || ' ' || round(extract(epoch from due - now()) / 43200), ', ' order by input->>'name')", "input->>'name' like 'right %'") == "right ahead 802, right later 800, right tried 1" and "[note] 3 jobs would only have run much later" in said(), (ran("ahead %"), ran("right %"), rows("json_agg(op_job)", "input->>'name' like '%a%'"), said()[-900:]))
+    s.sql("delete from op_job where input->>'name' like 'right %'")
     check("what another version started stays", rows("count(*)", "name = 'old'") == "2" and said().count("[note] 2 jobs wait that are called old,") == 2, said()[-900:])
     left = lambda: rows("coalesce(string_agg(coalesce(starter, 'nobody') || ' ' || round(extract(epoch from now() - since) / 86400), ', ' order by starter), '')", "name = 'gave up'")
     check("what gave up goes after 30 days, whoever started it", until(lambda: left() == "x 29, nobody 29"), left()); s.sql("delete from op_job where name = 'gave up'")
@@ -196,6 +201,10 @@ def turns():
     count = lambda name: off.sql(f"select count(*) from op_job where input->>'name' like '{name} %'")
     codes = [many("at once", 5), many("a week on", 6, 7), start("now", 6)]
     check("also when one request starts them all for a moment that it names", codes == [429, 429, 200] and [count("at once"), count("a week on")] == ["0", "0"], (codes, count("at once"), count("a week on")))
+    # Each for a moment before all the others, so that none of those counts for it. What gave up does not wait any more.
+    start("earlier", 7, 9); off.sql("insert into op_job (name, input, starter, due) select j.name, '{}', j.starter, v.due from op_job j, (select 'infinity'::timestamptz due from generate_series(1, 50) union all select now() + interval '8 days' from generate_series(1, 9998)) v where j.input->>'name' = 'earlier'")
+    codes = [start("the last earlier one", 7, 7), start("one more", 7, 6), start("due now", 7), start("someone else", 8, 6)]
+    check("ten thousand are enough, whenever they are due, and do not stop what is due now", codes == [200, 429, 200, 200] and off.sql("select count(*) from op_job where input->>'name' = 'one more'") == "0", codes)
     off.sql("truncate op_job"); off.sql("insert into op_job (name, input, schedule, due) values ('each_day every 1440 minutes', '{}', 'each_day', '2090-01-01')")
     new = Server(FEATURES, **more); plan = lambda: off.sql("select due < now() + interval '25 hours' from op_job where schedule = 'each_day'")
     check("a time that cannot be right is put right", until(lambda: plan() == "t") and "[note] The job each_day would only have run again in 23" in new.said(), (plan(), new.said()[-500:])); new.stop(); off.stop()
@@ -464,7 +473,8 @@ def sign_up_flood():
             until(lambda: int(s.sql('select count(*) from "user"') or 0) > there + 9); seen = []
             while time.time() < end - 0.5: seen.append(s.ask("POST", "/notes", {"title": "t", "body": "b", "color": "Plain"}, me)[0])
             crowd = crowd.result()
-        if set(seen) != {303} or len(seen) > 8: break
+        # On a busy computer, the time can also be over before the crowd is there, and then nothing was asked.
+        if set(seen) - {303} or len(seen) > 8: break
     # In line behind everyone who signs up, 2 or 3 would fit in this time. Usually it is over a thousand.
     check("people can save while many sign up", set(seen) == {303} and len(seen) > 8, (len(seen), set(seen)))
     check("signing up works in a crowd", crowd.count("303") > 60 and set(crowd) == {"303"}, {x: crowd.count(x) for x in set(crowd)})

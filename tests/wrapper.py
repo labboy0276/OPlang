@@ -448,7 +448,7 @@ both = on_github(f"{step} {NEEDED}"); git("tag", "v0.0.2", at=PULL); needed("TOD
 check("a preview has all since the last one", alone == "false" and both[0] and "code=true" in both[1] and after_that[0] and "code=false" in after_that[1], (alone, both, after_that))
 got = needed("README.md", event="schedule"); check("and everything once a week", got == (True, "true", "true", 16), got)
 put(f"{PULL}/.github/needed.sh", "#!/bin/bash\nexit 1\n", 0o755)
-check("when that fails, it is seen", len(steps) == 3 and not on_github(steps[0], GITHUB_OUTPUT=f"{W}/said")[0], steps)
+check("when that fails, it is seen", len(steps) == 2 and not on_github(steps[0], GITHUB_OUTPUT=f"{W}/said")[0], steps)
 every = itertools.product(("", "true", "false"), *[("success", "skipped")] * 4)
 every = [f"{code}: {' '.join(r)}" for code, *r in every] + [f"{code}: {' '.join('success' if j != i else bad for j in range(4))}" for code in ("true", "false") for bad in ("failure", "cancelled", "") for i in range(4)]
 passed = [a for a in every if on_github(steps[-1], ALL=a)[0]]

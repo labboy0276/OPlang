@@ -157,10 +157,18 @@ def new():
     check("says what is missing, and where to put it", code == 1 and "APP_MOTTO is required" in said and "APP_LINK_KEY is required" in said and f"site/.env.{SHOP}" in said, said)
     check("and changes nothing until it is there", "none" in there("command -v caddy psql || echo none"))
 
+    # ---- a first time that breaks off while Postgres gets its settings ----
+    cut("systemctl", "restart postgresql"); first_settings = f"APP_MOTTO='{MOTTO}'\nAPP_LINK_KEY={KEY}\n"; said, code = deploy(settings=first_settings)
+    check("a first time can break off while Postgres gets ready", code == 1 and "this did not work: systemctl restart postgresql" in said and there("ls /opt/oplang/.postgres") == "/opt/oplang/.postgres", said)
+    # As if it had broken off earlier still, with half a place for databases. Only the relatives of Red Hat do that part here.
+    if not APT: there("systemctl stop postgresql; rm -rf /var/lib/pgsql/data/global; : >/opt/oplang/.postgres")
+    there("rm /usr/local/bin/systemctl")
+
     # ---- the first time ----
     there("mkdir /var/tmp/oplang.aaaaaaaaaa /var/tmp/oplang.bbbbbbbbbb && touch -d '2 days ago' /var/tmp/oplang.aaaaaaaaaa")
     said, code = deploy(settings=f"# mine\nAPP_MOTTO='{MOTTO}'\nAPP_LINK_KEY={KEY}\nPORT=1\nLD_PRELOAD=/x.so\nOP_JOBS_LATER=1\n")
     check("what a broken line left behind goes, and what someone is just sending stays", there("ls -d /var/tmp/oplang.*; rmdir /var/tmp/oplang.bbbbbbbbbb") == "/var/tmp/oplang.bbbbbbbbbb")
+    check("the next one finishes that", there("ls /opt/oplang/.postgres").endswith("No such file or directory") and there("ls -d /var/lib/pgsql/data.unfinished.* 2>/dev/null | wc -l") == str(int(not APT)), (said, there("ls -a /opt/oplang /var/lib/pgsql")))
     check("runs, and says what is left to do", code == 1 and "Could not resolve host" in said and f"an A record for {SHOP}" in said and SERVER in said, said)
     check("some things are not for the file", all(f"{n} in .env.shop.internal is left out" in said for n in ("PORT", "OP_JOBS_LATER")) and "line 5: this is left out" in said, said)
     # This time from a computer with the wrong date: what it sends looks older than a day at once.

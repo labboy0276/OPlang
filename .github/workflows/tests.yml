@@ -125,15 +125,44 @@ jobs:
           path: toolchain.tar.zst
           compression-level: 0
           retention-days: 1
+  # The one that people install, for the Mac below. A release builds it in the same way: on a Mac with
+  # an Apple processor, which is a lot faster.
+  built:
+    name: oplang for a Mac
+    needs: needed
+    if: needs.needed.outputs.mac == 'true'
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.100.1 --profile minimal --target x86_64-apple-darwin
+      # It takes the toolchain that ./oplang has there.
+      - run: cargo +1.100.1 build --release --locked --manifest-path compiler/Cargo.toml --features alone --target x86_64-apple-darwin
+        env:
+          OPLANG_IMAGE: oplang
+          OPLANG_IMAGE_BOTH: oplang-both
+      - run: mv compiler/target/x86_64-apple-darwin/release/oplang oplang-macos-x86_64
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: oplang-for-mac
+          path: oplang-macos-x86_64
+          retention-days: 1
   # Docker Desktop cannot run here, so this takes Colima. Only a Mac with an Intel processor can
-  # have a virtual machine on GitHub. `passed` does not wait for this one.
+  # have a virtual machine on GitHub. These are slow, so two of them share the work. `passed` does
+  # not wait for them.
   mac:
-    name: a Mac
+    name: a Mac, part ${{ matrix.part }}
     needs: needed
     if: needs.needed.outputs.mac == 'true'
     runs-on: macos-15-intel
     timeout-minutes: 60
-    # To get the toolchain from the job above while that is still in the same run.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    # To get what the two jobs above have built, while those are still in the same run.
     permissions:
       contents: read
       actions: read
@@ -142,22 +171,11 @@ jobs:
         with:
           persist-credentials: false
       - run: .github/mac.sh
-      # The machine for Docker mostly waits while it starts, so there is time for something else:
-      # the one that people install. It takes the toolchain that ./oplang has here.
-      - run: |
-          GH_TOKEN=$TOKEN .github/mac.sh start >start.log 2>&1 & docker=$!
-          unset TOKEN
-          rustup toolchain install 1.100.1 --profile minimal
-          cargo +1.100.1 build --release --locked --manifest-path compiler/Cargo.toml --features alone
-          date +%T
-          wait $docker || { cat start.log; exit 1; }
-          cat start.log
+      - run: .github/mac.sh start
         env:
-          TOKEN: ${{ github.token }}
-          OPLANG_IMAGE: oplang
-          OPLANG_IMAGE_BOTH: oplang-both
+          GH_TOKEN: ${{ github.token }}
       - run: ./oplang version
-      - run: tests/apart.sh "$PWD/compiler/target/release/oplang"
+      - run: tests/apart.sh "$PWD/oplang-macos-x86_64" ${{ matrix.part }}
   # A Mac with an Apple processor cannot have a virtual machine on GitHub, so there is no
   # Docker. This tries all that works without it, and the installer. `passed` does not wait for it.
   apple:
