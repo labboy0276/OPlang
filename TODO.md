@@ -197,6 +197,7 @@ Not possible: ads of Google AdSense, because its rules forbid them in a frame.
 - [x] `explain` says how someone gets a right: every place that sets a column of an account that an `access` or a line asks for, like `.admin`. An AI that built a site with nothing but the README missed that most
 - [ ] An outline of a program in one call: every table, function and page with its place, without the code in it, and where each is used. In Brass's own test, that made the work of AI cheaper. Measure with `bench/ai` whether it does here
 - [ ] Only the part of the guide that is asked for, like `oplang guide mail`. The guide has 100 KB. In a test of the language Tacit, AI did better with a longer guide up to a point, and then worse. So first measure with `bench/ai` whether a short one and looking things up do as well
+- [ ] OPlang as a skill for AI tools such as Claude Code, so that "build this in OPlang" is enough in any folder. Until now, someone has to point the AI at `GUIDE.md`
 - [ ] Code formatter and editor support
 - [ ] Ready-made admin area, and a command that makes someone the first admin
 - [ ] Grow `examples/blog` into a small site like WordPress: pages as well as posts, a menu to edit, more than one author role
@@ -233,6 +234,10 @@ Bigger apps:
 - [ ] Tables of other programs in SQL Server, Oracle or SQLite. First ask who needs that
 - [ ] Sign-in with Google and others, two-factor codes, API keys
 - [ ] Someone who starts a program again by hand (`systemctl restart`) can give an error to whoever is saving something at that very moment: 82 of 320 times, with 12 people who save all the time. Updates and moves no longer do this, because they never start a program again that has visitors
+- [ ] Jobs that wait under a name that the app no longer has: with a million of them, each look for the next job took 0.9 seconds
+- [ ] `oplang tables` shows a column that the database computes by itself as a normal one, and then saving a row fails
+- [ ] Keep the programs on a server away from the address where hosting companies give out keys of the server (`169.254.169.254`), unless the app says that it needs it
+- [ ] A release that someone starts by hand and that waits for a preview is called off by the next merge (`.github/workflows/release.yml`)
 
 ## 9a. On a Mac
 What was tried on a Mac, what still has to be, and what only a Mac needs. GitHub has Macs with an Intel processor, where Docker runs with Colima, and with an Apple processor, where no Docker runs. It tries both when a change can matter there, and once a week.
@@ -251,11 +256,14 @@ What was tried on a Mac, what still has to be, and what only a Mac needs. GitHub
 - [x] Build apps with a ready-made recording of real use (PGO)
 - [ ] A speed recording for ARM too, and for programs that are built on one kind of processor for the other. It knows functions by names that Rust makes from both, so the one from x86-64 fits none of those programs
 - [ ] The same for programs with MySQL, with passwords of another program, or with patterns in text. They are built from other parts, so no recording fits them yet
-- [ ] Before every release, or after changing the Rust version: run `bench/record.sh`, then `./test` and `bench/run.sh`, and update the numbers in the README. Last done on 2026-12-29, for 0.1.0
+- [ ] Before every release, or after changing the Rust version: run `bench/record.sh`, then `./test` and `bench/run.sh`, and update the numbers in the README. Last done on 2026-12-29, for 0.1.0. It was left out for 0.2.0 to 0.4.1, so do it before the next one
 - [ ] A few times a year: take over the new rules for time zones (`tzdb_data` in `runtime/Cargo.toml`, then `runtime/src/zones.txt` and `compiler/app.lock`), because countries change their clocks. Apps get them when they are built again. In the same way, take over whom to trust for HTTPS (`webpki-roots`)
 - [ ] Once a year: take over how languages write dates and amounts, with `node runtime/languages.mjs > runtime/src/languages.txt` and a new version of Node.js. It compares everything with what Node.js makes of it
 - [ ] Once a year: compare `deploy/cloudflare` with https://www.cloudflare.com/ips/, and try `tests/deploy.sh` on the newest versions of all systems that `SERVER.md` names, and write new ones into `.github/needed.sh`. The key in `deploy/caddy.repo` ends in October 2028
 - [ ] Replace the fixed pauses that are left in `tests/outside.py` by waiting for the thing itself, as `tests/live.py` and `tests/limits.py` do
+- [ ] The same in `tests/browser.mjs`, where about 30 are left
+- [ ] Teach `Writer` in `tests/random_programs.py` what it does not write yet: `visits keep`, `form work`, places, copying, popovers, sortable lists, `<time>` in the zone of the visitor, files in `public/`, the page for when there is no connection, guests with two looks, and passwords of other programs
+- [ ] Measure 10,000 open pages on one server that each show something else
 - [ ] Three checks compare seconds and fail when the computer is busy with something else: "a crowd at the sign-in is told at once" (`tests/limits.py`), "up to the limit and not more" and "whoever sends almost nothing is in nobody's way" (`tests/outside.py`). Make them count something instead, as "everyone can go on while a new rule is compared with all rows" does now: it asks the database how long someone waited. Two servers in `tests/outside.py` also start with half a second or a second for every statement, and on a busy computer the first questions of a server can take longer
 - [ ] Measure when there is time: the memory of the mail worker, a pattern search in a long text, and packages that are built in two versions (`cargo tree -d`)
 - [ ] Prove with a tool like Kani that the code that reads what visitors send cannot crash, such as `input.rs`, `parse.rs`, `json.rs` and `upload.rs` in `runtime/src`. Tests only try some values

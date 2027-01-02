@@ -270,7 +270,10 @@ def broken():
     mark = f"starts-mark-{s.port}-gone"; id = ann.run(f"stubborn {mark}"); until(lambda: len(alive(mark)) >= 4)
     w.stop(signal.SIGKILL); check("without its worker, a program ends too", until(lambda: not alive(mark), 20), alive(mark))
     check("nobody says it is lost before that is sure", ann.state(id).startswith("Working") and waits(s) == 1, ann.state(id))
-    s.sql("update op_program set seen = now() - interval '61 seconds'"); time.sleep(1); w = Worker(s)
+    # After a clock that was far ahead. From then on it counts as seen just now.
+    s.sql("update op_program set seen = now() + interval '9 days'"); w = Worker(s)
+    check("a sign of life from the future counts from now", until(lambda: s.sql("select seen <= now() from op_program") == "t", 30) and ann.state(id).startswith("Working"), (s.sql("select seen - now() from op_program"), ann.state(id)))
+    w.stop(); s.sql("update op_program set seen = now() - interval '61 seconds'"); time.sleep(1); w = Worker(s)
     # The server still looks often, until someone has said so.
     check("then the run is lost, and does not start again", ann.over(id, 10) == "Failed the server that it ran on stopped" and waits(s) == 0 and not alive(mark), ann.state(id))
     id = ann.run("slow"); until(lambda: ann.out(id)); mark = f"starts-mark-{s.port}-end"; other = ann.run(f"stubborn {mark}"); until(lambda: len(alive(mark)) >= 4)

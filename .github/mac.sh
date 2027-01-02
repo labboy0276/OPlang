@@ -3,17 +3,22 @@
 # ready-made for that kind of Mac any more, and takes a quarter of an hour to build these.
 # To take a newer one: its version, and its checksum with `shasum -a 256`.
 # Usage: mac.sh         gets Docker, and what it runs in
-#        mac.sh start   starts Docker. In a pull request, it then gets the toolchain that another job
-#                       of this run has built, because that takes this computer three times as long
+#        mac.sh start   starts Docker, and gets the `oplang` that another job of this run has built for
+#                       this Mac. In a pull request, it gets the toolchain in the same way. This
+#                       computer would take several times as long for both
 set -eu
 if [ "${1:-}" = start ]; then
   now() { echo "$(date +%T) $*"; }
   colima start --cpu 3 --memory 8 --disk 40 >colima.log 2>&1 & docker=$!
-  if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-    until gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n toolchain 2>said; do
-      [ $SECONDS -lt 900 ] || { echo "error: the job for the toolchain has not made one:" >&2; cat said >&2; exit 1; }
+  made() { # by another job of this run
+    until gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "$1" 2>said; do
+      [ $SECONDS -lt 900 ] || { echo "error: the job for $1 has not made one:" >&2; cat said >&2; exit 1; }
       sleep 5
     done
+  }
+  made oplang-for-mac; chmod 755 oplang-macos-x86_64; now "The oplang for this Mac is here."
+  if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+    made toolchain
     zstd -q -d --rm toolchain.tar.zst; now "The toolchain is here."
   fi
   wait $docker || { cat colima.log; exit 1; }

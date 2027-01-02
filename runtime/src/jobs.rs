@@ -230,7 +230,7 @@ impl<'a> Ctx<'a> {
         // Nobody can take back what a service has done, so after that nothing is refused.
         if self.exec(add, &[&name, &input, &(!free).then(|| self.sender()), &when, &self.sure()]).await? == 0 {
             if first_time(("jobs of", self.sender())) {
-                log!("[job] refused to start more, because 1000 of the same visitor wait already");
+                log!("[job] refused to start more, because 1,000 of the same visitor wait already, or 10,000 with those that are due later");
             }
             return Err(Stop::Refused(429, "A lot of what you have started still has to be done. Try again in a few minutes."));
         }
@@ -616,10 +616,22 @@ async fn one<A: App>(boss: &Boss, job: Taken) {
     boss.later(&job, &why).await;
 }
 
+/// After a clock of the database that was far ahead, some would wait until it really is that
+/// late. These are the two of which the time cannot be right: one that was started for at once,
+/// in the future, and one that waits for its next try for longer than any of them does. One
+/// that was started for later keeps its time, because that can be what someone wanted.
+const TOO_LATE: &str = "UPDATE op_job SET due = now(), since = least(since, now()) WHERE id IN (SELECT id FROM op_job \
+     WHERE schedule IS NULL AND due > now() + interval '13 hours' AND due < 'infinity' \
+     AND (tries > 0 OR tries = 0 AND due <= since) FOR UPDATE SKIP LOCKED)";
+
 /// Removes those that nobody has run again after they did not work. Those of the program
 /// itself and those of people apart, as their indexes are, so that this does not read all
 /// that waits.
 pub(crate) async fn tidy(db: &Client) -> Result<(), tokio_postgres::Error> {
+    match db.execute(TOO_LATE, &[]).await? {
+        0 => {}
+        n => log!("[note] {n} jobs would only have run much later. That cannot be right, as after a clock that was wrong, so now they run at once."),
+    }
     for whose in ["starter IS NULL", "starter IS NOT NULL"] {
         db.execute(&format!("DELETE FROM op_job WHERE due = 'infinity' AND {whose} AND since < now() - interval '30 days'"), &[]).await?;
     }

@@ -81,7 +81,7 @@ There is no Dependabot that makes pull requests here. If someone switches it on,
 
 ## How it gets in
 
-Nothing goes into `main` directly. Make a branch or a fork, and open a pull request. It then runs the tests on GitHub, on Debian 13, and on all 13 systems when it changes something for servers, three of them also in virtual machines with SELinux. It also tries a Mac when the change can matter there (`.github/needed.sh` decides, and `.github/mac.sh` puts Docker on it, and the toolchain that another job has built), and another one with an Apple processor, which cannot run Docker there. The first takes the longest, and `tests passed` waits for neither. When the check `tests passed` is green, a maintainer looks at it and merges it.
+Nothing goes into `main` directly. Make a branch or a fork, and open a pull request. It then runs the tests on GitHub, on Debian 13, and on all 13 systems when it changes something for servers, three of them also in virtual machines with SELinux. It also tries a Mac when the change can matter there, in two halves on two of them (`.github/needed.sh` decides, and `.github/mac.sh` puts Docker on it, and the toolchain and the `oplang` that other jobs have built), and another one with an Apple processor, which cannot run Docker there. The first two take the longest, and `tests passed` waits for none of them. When the check `tests passed` is green, a maintainer looks at it and merges it.
 
 ## How it gets to people
 

@@ -932,7 +932,10 @@ fi
 # ---- Caddy, for HTTPS, and Postgres ----
 ours=; [ ! -e stores ] || grep -q '^DATABASE_URL="..*"$' "$to/settings" || ours=yes
 need=()
-[ -z "$ours" ] || postgres || need+=(postgresql)
+# While this is there, an earlier deploy has begun with Postgres and did not get to its end. It
+# says `made` as soon as there is a whole place for databases.
+unfinished=/opt/oplang/.postgres
+[ -z "$ours" ] || { postgres && [ ! -e $unfinished ]; } || need+=(postgresql)
 has caddy || need+=(caddy)
 has curl || need+=(curl)
 if [ -n "$ours" ] && [ -n "$keeps" ]; then
@@ -956,6 +959,8 @@ fitting() {
 if [ ${#need[@]} -gt 0 ]; then
   say "Installing ${need[*]} on the server. This is only needed once..."
   wants() { [[ " ${need[*]} " = *" $1 "* ]]; }
+  # What was there before this is not for this to set up.
+  ! wants postgresql || [ -e $unfinished ] || : >$unfinished
   if has apt-get; then
     export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l
     apt() { quietly apt-get -q -y -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "$@"; }
@@ -987,6 +992,7 @@ if [ ${#need[@]} -gt 0 ]; then
       [ -n "$(pg_lsclusters -h)" ] || quietly pg_createcluster --locale C.UTF-8 "$(ls /usr/lib/postgresql | sort -V | tail -n 1)" main
       for each in /etc/postgresql/*/main/conf.d; do fitting >"$each/oplang.conf"; done
       quietly systemctl restart postgresql
+      rm -f $unfinished
     fi
   elif has dnf; then
     dnf() { quietly command dnf -q -y "$@"; }
@@ -1004,12 +1010,26 @@ if [ ${#need[@]} -gt 0 ]; then
     need=("${need[@]/%postgresql/postgresql-server}")
     dnf install "${need[@]/%ssh/openssh-clients}"
     if wants postgresql-server; then
-      PGSETUP_INITDB_OPTIONS='--encoding=UTF8 --locale=C.UTF-8' quietly postgresql-setup --initdb
       each=/var/lib/pgsql/data
+      if [ "$(<$unfinished)" != made ] && ! sql 'select 1' >/dev/null 2>&1; then
+        # Half a place for databases is none, and Postgres makes no other one where something is. It
+        # has never run with that, but what is in the way is put aside, and not thrown away.
+        if [ -n "$(ls -A $each 2>/dev/null)" ]; then
+          aside=$each.unfinished.$(date +%s)
+          mv $each "$aside"
+          say "An earlier deploy broke off while it made the place for databases. What it left is in $aside now, and nothing needs that."
+        fi
+        PGSETUP_INITDB_OPTIONS='--encoding=UTF8 --locale=C.UTF-8' quietly postgresql-setup --initdb
+        sync
+        echo made >$unfinished
+      fi
       install -d -o postgres -g postgres -m 700 $each/conf.d
       fitting >$each/conf.d/oplang.conf
-      printf "\n# Made by \`oplang deploy\`.\ninclude_dir = 'conf.d'\n" >>$each/postgresql.conf
-      quietly systemctl enable --now postgresql
+      grep -qx "include_dir = 'conf.d'" $each/postgresql.conf || printf "\n# Made by \`oplang deploy\`.\ninclude_dir = 'conf.d'\n" >>$each/postgresql.conf
+      quietly systemctl enable postgresql
+      # It can run already, without these settings.
+      quietly systemctl restart postgresql
+      rm -f $unfinished
     fi
   else
     fail "this server has no apt or dnf, so this cannot install anything. Install ${need[*]} yourself, and run this again."

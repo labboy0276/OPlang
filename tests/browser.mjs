@@ -300,20 +300,23 @@ async function offline(browsers) {
 }
 async function pick() {
   await post(A, "/clear"); for (const t of ["ann", "bob"]) await post(A, "/say", "text=" + t);
-  const p = await open(A + "/pick"); await p.until("document.readyState === 'complete'"); await sleep(700);
+  const p = await open(A + "/pick"); await p.until("document.readyState === 'complete'");
   const inside = (n, e) => within("pick", e, n);
-  const all = await Promise.all([0, 1].map(n => inside(n, "document.body.innerText")));
+  // Waits for what has to come, and not for a while: how long that takes is up to the computer.
+  const comes = async is => { for (const end = Date.now() + 10000; Date.now() < end; await sleep(20)) if (await is()) return true; return false; };
+  let all = []; await comes(async () => (all = await Promise.all([0, 1].map(n => inside(n, "document.body?.innerText")))).every(t => t?.trim()));
   const names = all.findIndex(t => t?.includes("ann")), yes = 1 - names;
   check("a cage shows what it gets", names >= 0 && all[yes].includes("yes"), all);
   await inside(names, "[...document.querySelectorAll('button')].find(b => b.textContent === 'bob').click()");
   check("a click in a cage is a search", await p.until("document.querySelector('#chosen').textContent === 'Chosen: bob' && location.search === '?who=bob'") !== false, await p.run("document.querySelector('#chosen').textContent"));
-  await post(A, "/say", "text=cas"); await sleep(600);
-  check("and it hears when something changes", (await inside(names, "document.body.innerText"))?.includes("cas"));
-  await inside(yes, "document.querySelectorAll('button')[1].click()"); await sleep(200);
-  check("a cage sends nothing by itself", await p.run("document.querySelector('[method=post] [data-op-given]').value") === "no" && !(await (await fetch(A + "/")).text()).includes(">no<"));
-  await p.run("document.querySelector('[method=post] button').click()"); await sleep(600);
-  check("but a person can", (await (await fetch(A + "/")).text()).includes(">no<"));
-  check("and then it starts again", await p.run("document.querySelector('[method=post] [data-op-given]').value") === "yes");
+  await post(A, "/say", "text=cas");
+  check("and it hears when something changes", await comes(async () => (await inside(names, "document.body.innerText"))?.includes("cas")));
+  const given = "document.querySelector('[method=post] [data-op-given]')?.value";
+  await inside(yes, "document.querySelectorAll('button')[1].click()"); const gave = await comes(async () => await p.run(given) === "no"); await sleep(200);
+  check("a cage sends nothing by itself", gave && await p.run(given) === "no" && !(await (await fetch(A + "/")).text()).includes(">no<"));
+  await p.run("document.querySelector('[method=post] button').click()");
+  check("but a person can", await comes(async () => (await (await fetch(A + "/")).text()).includes(">no<")));
+  check("and then it starts again", await comes(async () => await p.run(given) === "yes"), await p.run(given));
   await p.send("Page.navigate", { url: A + "/keep" });
   check("one with an address of its own can keep things, and still sees nothing of the page", await p.until("document.querySelector('[data-op-given]')?.value") !== false && await p.run("document.querySelector('[data-op-given]').value") === "1 refused ", await p.run("document.querySelector('[data-op-given]')?.value"));
   const film = await fetch(A + "/film/a%22b"), text = await film.text();

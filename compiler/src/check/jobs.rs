@@ -8,6 +8,9 @@ use super::*;
 const BROWSER: [&str; 2] = ["request", "cookies"];
 /// So many of one person can wait that are due. Whoever starts more hears that.
 const MOST_WAITING: usize = 1000;
+/// And so many with those that are due later. Or someone could name a moment before all the others
+/// each time, and then none of those would count.
+const MOST_LATER: usize = 10_000;
 /// What starts or ends a session.
 const SESSIONS: [&str; 3] = ["login", "sign_in", "logout"];
 
@@ -229,7 +232,8 @@ impl<'p> Gen<'p> {
         // later than `now()`, and one request could start any number for it.
         let add = self.query(format!(
             "INSERT INTO op_job (name, input, starter, due) SELECT $1, $2::text::jsonb, $3, greatest($4::timestamptz, now()) \
-             WHERE $5 OR (SELECT count(*) FROM (SELECT FROM op_job WHERE starter = $3 AND due <= greatest($4::timestamptz, now()) LIMIT {MOST_WAITING}) waits) < {MOST_WAITING}"
+             WHERE $5 OR (SELECT count(*) FROM (SELECT FROM op_job WHERE starter = $3 AND due <= greatest($4::timestamptz, now()) LIMIT {MOST_WAITING}) waits) < {MOST_WAITING} \
+             AND ($4::timestamptz IS NULL OR $4 <= now() OR (SELECT count(*) FROM (SELECT FROM op_job WHERE starter = $3 AND due < 'infinity' LIMIT {MOST_LATER}) waits) < {MOST_LATER})"
         ));
         let (mut types, mut values, mut json) = (String::new(), String::new(), String::new());
         for (i, ((name, _, t), a)) in f.params.iter().zip(&args).enumerate() {

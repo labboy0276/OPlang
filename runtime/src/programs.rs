@@ -125,6 +125,9 @@ const END_WITH: &str = end!("id = $1", "$2", "$3", "$4",
 const CALL_OFF: &str = end!("name = $1 AND whose = $2 AND taken IS NULL", "'stopped'", "NULL", "''");
 /// Of these, the worker is gone. Nobody starts them again: what they did stays done.
 const LOST: &str = end!("taken IS NOT NULL AND seen < now() - interval '60 seconds'", "'lost'", "NULL", "''");
+/// After a clock of the database that was ahead, a sign of life can be from the future. So it
+/// counts from now: who is still there gives the next one soon, and who is gone is lost in a minute.
+const AHEAD: &str = "UPDATE op_program SET seen = now() WHERE taken IS NOT NULL AND seen > now() + interval '60 seconds'";
 /// The app has no such program any more, so no worker takes these. Not at once, because
 /// while an app is updated, a newer version of it can have programs that this one does not know.
 const UNKNOWN: &str = end!("taken IS NULL AND name <> ALL($1) AND since < now() - interval '1 day'", "'none'", "NULL", "'The app has no program ' || name || ' any more'");
@@ -383,6 +386,7 @@ pub(crate) fn hide() {
 }
 /// Says of runs whose worker is gone that they are over, and of those that no worker takes.
 pub(crate) async fn lost(db: &Client, names: &[&str]) -> Result<(), tokio_postgres::Error> {
+    db.execute(AHEAD, &[]).await?;
     match db.execute(LOST, &[]).await? {
         0 => {}
         n => log!("[note] {n} programs are lost, because the worker that ran them has stopped."),
